@@ -1,10 +1,10 @@
 import type { Request, Response } from "express";
 import httpStatus from "http-status";
-import { AppError } from "../../utils/AppError";
-import { catchAsync } from "../../utils/catchAsync";
-import { sendResponse } from "../../utils/sendResponse";
-import type { IRequestUser } from "../auth/auth.interface";
-import { SeatService } from "./seat.service";
+import { AppError } from "../../utils/AppError.js";
+import { catchAsync } from "../../utils/catchAsync.js";
+import { sendResponse } from "../../utils/sendResponse.js";
+import type { IRequestUser } from "../auth/auth.interface.js";
+import { SeatService } from "./seat.service.js";
 
 const updateSeat = catchAsync(async (req: Request, res: Response) => {
 	if (!req.user) {

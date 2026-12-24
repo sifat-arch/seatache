@@ -1,8 +1,8 @@
 import type { NextFunction, Request, Response } from "express";
 import httpStatus from "http-status";
 import type z from "zod";
-import { AppError } from "../utils/AppError";
-import { catchAsync } from "../utils/catchAsync";
+import { AppError } from "../utils/AppError.js";
+import { catchAsync } from "../utils/catchAsync.js";
 
 type RequestPart = "body" | "query" | "params";
 

@@ -3,21 +3,21 @@ import {
 	ApprovalStatus,
 	BookingStatus,
 	Role,
-} from "../../../generated/prisma/enums";
-import { Prisma } from "../../../generated/prisma/client";
-import { prisma } from "../../lib/prisma";
-import { AppError } from "../../utils/AppError";
-import { buildMeta, getPagination } from "../../utils/pagination";
-import { slugify } from "../../utils/slugify";
-import { expireOverdueBookings } from "../booking/booking.lifecycle";
-import type { IRequestUser } from "../auth/auth.interface";
+} from "../../../generated/prisma/enums.js";
+import { Prisma } from "../../../generated/prisma/client.js";
+import { prisma } from "../../lib/prisma.js";
+import { AppError } from "../../utils/AppError.js";
+import { buildMeta, getPagination } from "../../utils/pagination.js";
+import { slugify } from "../../utils/slugify.js";
+import { expireOverdueBookings } from "../booking/booking.lifecycle.js";
+import type { IRequestUser } from "../auth/auth.interface.js";
 import type {
 	IAdminHostelListQuery,
 	IAdminUpdateHostelPayload,
 	ICreateHostelPayload,
 	IHostelListQuery,
 	IUpdateHostelPayload,
-} from "./hostel.interface";
+} from "./hostel.interface.js";
 
 const managerPublicSelect = {
 	id: true,

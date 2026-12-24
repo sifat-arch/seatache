@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { emptyToUndefined } from "../../utils/validation";
+import { emptyToUndefined } from "../../utils/validation.js";
 
 const emailField = z
 	.string()

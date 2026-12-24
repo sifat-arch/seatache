@@ -1,11 +1,11 @@
 import type { Request, Response } from "express";
 import httpStatus from "http-status";
-import { AppError } from "../../utils/AppError";
-import { catchAsync } from "../../utils/catchAsync";
-import { sendResponse } from "../../utils/sendResponse";
-import type { IRequestUser } from "../auth/auth.interface";
-import type { IPaymentListQuery } from "./payment.interface";
-import { PaymentService } from "./payment.service";
+import { AppError } from "../../utils/AppError.js";
+import { catchAsync } from "../../utils/catchAsync.js";
+import { sendResponse } from "../../utils/sendResponse.js";
+import type { IRequestUser } from "../auth/auth.interface.js";
+import type { IPaymentListQuery } from "./payment.interface.js";
+import { PaymentService } from "./payment.service.js";
 
 const requireUser = (req: Request): IRequestUser => {
 	if (!req.user) {

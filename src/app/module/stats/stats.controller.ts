@@ -1,11 +1,11 @@
 import type { Request, Response } from "express";
 import httpStatus from "http-status";
-import { Role } from "../../../generated/prisma/enums";
-import { AppError } from "../../utils/AppError";
-import { catchAsync } from "../../utils/catchAsync";
-import { sendResponse } from "../../utils/sendResponse";
-import type { IRequestUser } from "../auth/auth.interface";
-import { StatsService } from "./stats.service";
+import { Role } from "../../../generated/prisma/enums.js";
+import { AppError } from "../../utils/AppError.js";
+import { catchAsync } from "../../utils/catchAsync.js";
+import { sendResponse } from "../../utils/sendResponse.js";
+import type { IRequestUser } from "../auth/auth.interface.js";
+import { StatsService } from "./stats.service.js";
 
 const requireUser = (req: Request): IRequestUser => {
 	if (!req.user) {

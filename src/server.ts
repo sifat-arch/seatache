@@ -1,7 +1,7 @@
-import app from "./app";
-import config from "./app/config";
-import { startBookingExpiryCron, stopBookingExpiryCron } from "./app/lib/cron";
-import { prisma } from "./app/lib/prisma";
+import app from "./app.js";
+import config from "./app/config/index.js";
+import { startBookingExpiryCron, stopBookingExpiryCron } from "./app/lib/cron.js";
+import { prisma } from "./app/lib/prisma.js";
 
 const server = app.listen(config.port, () => {
 	console.log(

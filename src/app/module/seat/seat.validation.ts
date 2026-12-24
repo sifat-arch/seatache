@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { SeatStatus } from "../../../generated/prisma/enums";
+import { SeatStatus } from "../../../generated/prisma/enums.js";
 
 const UpdateSeatZodSchema = z
 	.object({

@@ -1,7 +1,7 @@
 import httpStatus from "http-status";
-import { Role } from "../../generated/prisma/enums";
-import type { IRequestUser } from "../module/auth/auth.interface";
-import { AppError } from "./AppError";
+import { Role } from "../../generated/prisma/enums.js";
+import type { IRequestUser } from "../module/auth/auth.interface.js";
+import { AppError } from "./AppError.js";
 
 export const assertCanManageHostel = (
 	user: IRequestUser,

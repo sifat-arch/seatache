@@ -4,11 +4,11 @@ import {
 	PaymentStatus,
 	Role,
 	SeatStatus,
-} from "../../../generated/prisma/enums";
-import type { Prisma } from "../../../generated/prisma/client";
-import { prisma } from "../../lib/prisma";
-import { AppError } from "../../utils/AppError";
-import type { IRequestUser } from "../auth/auth.interface";
+} from "../../../generated/prisma/enums.js";
+import type { Prisma } from "../../../generated/prisma/client.js";
+import { prisma } from "../../lib/prisma.js";
+import { AppError } from "../../utils/AppError.js";
+import type { IRequestUser } from "../auth/auth.interface.js";
 
 const bookingStatusCounts = async (where: Prisma.BookingWhereInput) => {
 	const groups = await prisma.booking.groupBy({

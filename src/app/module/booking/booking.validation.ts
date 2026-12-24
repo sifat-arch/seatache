@@ -1,11 +1,11 @@
 import { startOfDay } from "date-fns";
 import { z } from "zod";
-import { BookingStatus } from "../../../generated/prisma/enums";
+import { BookingStatus } from "../../../generated/prisma/enums.js";
 import {
 	emptyToUndefined,
 	limitQueryField,
 	pageQueryField,
-} from "../../utils/validation";
+} from "../../utils/validation.js";
 
 const moveInDateField = z.coerce
 	.date({ error: "Move-in date must be a valid date." })

@@ -2,9 +2,9 @@ import {
 	BookingStatus,
 	PaymentStatus,
 	SeatStatus,
-} from "../../../generated/prisma/enums";
-import type { Prisma } from "../../../generated/prisma/client";
-import { prisma } from "../../lib/prisma";
+} from "../../../generated/prisma/enums.js";
+import type { Prisma } from "../../../generated/prisma/client.js";
+import { prisma } from "../../lib/prisma.js";
 
 export type TxClient = Prisma.TransactionClient;
 

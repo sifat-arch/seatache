@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { ApprovalStatus, GenderType } from "../../../generated/prisma/enums";
+import { ApprovalStatus, GenderType } from "../../../generated/prisma/enums.js";
 import {
 	emptyToUndefined,
 	limitQueryField,
@@ -7,7 +7,7 @@ import {
 	optionalQueryNumber,
 	optionalQueryString,
 	pageQueryField,
-} from "../../utils/validation";
+} from "../../utils/validation.js";
 
 const imageUrlField = z
 	.string()

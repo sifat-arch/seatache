@@ -1,16 +1,16 @@
 import httpStatus from "http-status";
-import type { Prisma } from "../../../generated/prisma/client";
-import { prisma } from "../../lib/prisma";
-import { AppError } from "../../utils/AppError";
-import { buildMeta, getPagination } from "../../utils/pagination";
-import { publicUserSelect } from "../../utils/userSelect";
-import type { IRequestUser } from "../auth/auth.interface";
+import type { Prisma } from "../../../generated/prisma/client.js";
+import { prisma } from "../../lib/prisma.js";
+import { AppError } from "../../utils/AppError.js";
+import { buildMeta, getPagination } from "../../utils/pagination.js";
+import { publicUserSelect } from "../../utils/userSelect.js";
+import type { IRequestUser } from "../auth/auth.interface.js";
 import type {
 	IAdminListUsersQuery,
 	IBlockUserPayload,
 	IChangeRolePayload,
 	IUpdateProfilePayload,
-} from "./user.interface";
+} from "./user.interface.js";
 
 const updateMyProfile = async (
 	user: IRequestUser,

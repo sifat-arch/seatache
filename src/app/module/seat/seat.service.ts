@@ -1,14 +1,14 @@
 import httpStatus from "http-status";
-import { BookingStatus, SeatStatus } from "../../../generated/prisma/enums";
-import { Prisma } from "../../../generated/prisma/client";
-import { prisma } from "../../lib/prisma";
-import { AppError } from "../../utils/AppError";
-import { assertCanManageHostel } from "../../utils/ownership";
-import type { IRequestUser } from "../auth/auth.interface";
+import { BookingStatus, SeatStatus } from "../../../generated/prisma/enums.js";
+import { Prisma } from "../../../generated/prisma/client.js";
+import { prisma } from "../../lib/prisma.js";
+import { AppError } from "../../utils/AppError.js";
+import { assertCanManageHostel } from "../../utils/ownership.js";
+import type { IRequestUser } from "../auth/auth.interface.js";
 import {
 	expireOverdueBookings,
 	lockSeatRow,
-} from "../booking/booking.lifecycle";
+} from "../booking/booking.lifecycle.js";
 
 export interface IUpdateSeatPayload {
 	label?: string;

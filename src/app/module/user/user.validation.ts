@@ -1,11 +1,11 @@
 import { z } from "zod";
-import { Role } from "../../../generated/prisma/enums";
+import { Role } from "../../../generated/prisma/enums.js";
 import {
 	emptyToUndefined,
 	limitQueryField,
 	optionalQueryString,
 	pageQueryField,
-} from "../../utils/validation";
+} from "../../utils/validation.js";
 
 const nullableUrlField = z.preprocess(
 	emptyToUndefined,

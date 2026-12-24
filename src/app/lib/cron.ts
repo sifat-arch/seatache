@@ -1,6 +1,6 @@
 import cron, { type ScheduledTask } from "node-cron";
-import config from "../config";
-import { expireOverdueBookings } from "../module/booking/booking.lifecycle";
+import config from "../config/index.js";
+import { expireOverdueBookings } from "../module/booking/booking.lifecycle.js";
 
 let task: ScheduledTask | null = null;
 

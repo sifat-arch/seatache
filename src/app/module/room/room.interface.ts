@@ -1,4 +1,4 @@
-import type { RoomType } from "../../../generated/prisma/enums";
+import type { RoomType } from "../../../generated/prisma/enums.js";
 
 export interface ICreateRoomPayload {
 	roomNumber: string;

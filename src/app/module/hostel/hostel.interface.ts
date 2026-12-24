@@ -1,7 +1,7 @@
 import type {
 	ApprovalStatus,
 	GenderType,
-} from "../../../generated/prisma/enums";
+} from "../../../generated/prisma/enums.js";
 
 export type HostelSort = "newest" | "price_asc" | "price_desc" | "name";
 

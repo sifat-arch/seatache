@@ -1,11 +1,11 @@
 import { Router } from "express";
-import { Role } from "../../../generated/prisma/enums";
-import { auth } from "../../middleware/checkAuth";
-import { validateRequest } from "../../middleware/validateRequest";
-import { RoomController } from "../room/room.controller";
-import { RoomValidation } from "../room/room.validation";
-import { HostelController } from "./hostel.controller";
-import { HostelValidation } from "./hostel.validation";
+import { Role } from "../../../generated/prisma/enums.js";
+import { auth } from "../../middleware/checkAuth.js";
+import { validateRequest } from "../../middleware/validateRequest.js";
+import { RoomController } from "../room/room.controller.js";
+import { RoomValidation } from "../room/room.validation.js";
+import { HostelController } from "./hostel.controller.js";
+import { HostelValidation } from "./hostel.validation.js";
 
 const router = Router();
 

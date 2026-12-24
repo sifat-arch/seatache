@@ -2,20 +2,20 @@ import bcrypt from "bcryptjs";
 import type { TokenPayload } from "google-auth-library";
 import httpStatus from "http-status";
 import type { SignOptions } from "jsonwebtoken";
-import { AuthProvider, Role } from "../../../generated/prisma/enums";
-import { Prisma } from "../../../generated/prisma/client";
-import config from "../../config";
-import { googleClient } from "../../lib/googleAuth";
-import { prisma } from "../../lib/prisma";
-import { AppError } from "../../utils/AppError";
-import { jwtUtils } from "../../utils/jwt";
-import { publicUserSelect } from "../../utils/userSelect";
+import { AuthProvider, Role } from "../../../generated/prisma/enums.js";
+import { Prisma } from "../../../generated/prisma/client.js";
+import config from "../../config/index.js";
+import { googleClient } from "../../lib/googleAuth.js";
+import { prisma } from "../../lib/prisma.js";
+import { AppError } from "../../utils/AppError.js";
+import { jwtUtils } from "../../utils/jwt.js";
+import { publicUserSelect } from "../../utils/userSelect.js";
 import type {
 	IGoogleLoginPayload,
 	ILoginPayload,
 	IRegisterPayload,
 	IRequestUser,
-} from "./auth.interface";
+} from "./auth.interface.js";
 
 type AuthUser = {
 	id: string;

@@ -1,6 +1,6 @@
 import { rateLimit } from "express-rate-limit";
 import httpStatus from "http-status";
-import config from "../config";
+import config from "../config/index.js";
 
 const FIFTEEN_MINUTES = 15 * 60 * 1000;
 

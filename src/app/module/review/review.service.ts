@@ -1,13 +1,13 @@
 import httpStatus from "http-status";
-import { BookingStatus } from "../../../generated/prisma/enums";
-import { Prisma } from "../../../generated/prisma/client";
-import { prisma } from "../../lib/prisma";
-import { AppError } from "../../utils/AppError";
-import type { IRequestUser } from "../auth/auth.interface";
+import { BookingStatus } from "../../../generated/prisma/enums.js";
+import { Prisma } from "../../../generated/prisma/client.js";
+import { prisma } from "../../lib/prisma.js";
+import { AppError } from "../../utils/AppError.js";
+import type { IRequestUser } from "../auth/auth.interface.js";
 import type {
 	ICreateReviewPayload,
 	IUpdateReviewPayload,
-} from "./review.interface";
+} from "./review.interface.js";
 
 const reviewInclude = {
 	student: {

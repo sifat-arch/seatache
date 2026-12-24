@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { emptyToUndefined } from "../../utils/validation";
+import { emptyToUndefined } from "../../utils/validation.js";
 
 const ratingField = z
 	.number("Rating must be a number.")

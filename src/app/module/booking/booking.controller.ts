@@ -1,10 +1,10 @@
 import type { Request, Response } from "express";
 import httpStatus from "http-status";
-import { AppError } from "../../utils/AppError";
-import { catchAsync } from "../../utils/catchAsync";
-import { sendResponse } from "../../utils/sendResponse";
-import type { IRequestUser } from "../auth/auth.interface";
-import { BookingService } from "./booking.service";
+import { AppError } from "../../utils/AppError.js";
+import { catchAsync } from "../../utils/catchAsync.js";
+import { sendResponse } from "../../utils/sendResponse.js";
+import type { IRequestUser } from "../auth/auth.interface.js";
+import { BookingService } from "./booking.service.js";
 
 const requireUser = (req: Request): IRequestUser => {
 	if (!req.user) {

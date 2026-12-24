@@ -1,6 +1,6 @@
 import { z } from "zod";
-import { RoomType } from "../../../generated/prisma/enums";
-import { emptyToUndefined, moneyField } from "../../utils/validation";
+import { RoomType } from "../../../generated/prisma/enums.js";
+import { emptyToUndefined, moneyField } from "../../utils/validation.js";
 
 const roomShape = {
 	roomNumber: z

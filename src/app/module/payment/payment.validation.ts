@@ -1,10 +1,10 @@
 import { z } from "zod";
-import { PaymentStatus } from "../../../generated/prisma/enums";
+import { PaymentStatus } from "../../../generated/prisma/enums.js";
 import {
 	emptyToUndefined,
 	limitQueryField,
 	pageQueryField,
-} from "../../utils/validation";
+} from "../../utils/validation.js";
 
 const CreateCheckoutSessionZodSchema = z
 	.object({

@@ -4,23 +4,23 @@ import {
 	BookingStatus,
 	PaymentStatus,
 	SeatStatus,
-} from "../../../generated/prisma/enums";
-import { Prisma } from "../../../generated/prisma/client";
-import config from "../../config";
-import { prisma } from "../../lib/prisma";
-import { stripe } from "../../lib/stripe";
-import { AppError } from "../../utils/AppError";
-import { buildMeta, getPagination } from "../../utils/pagination";
-import type { IRequestUser } from "../auth/auth.interface";
+} from "../../../generated/prisma/enums.js";
+import { Prisma } from "../../../generated/prisma/client.js";
+import config from "../../config/index.js";
+import { prisma } from "../../lib/prisma.js";
+import { stripe } from "../../lib/stripe.js";
+import { AppError } from "../../utils/AppError.js";
+import { buildMeta, getPagination } from "../../utils/pagination.js";
+import type { IRequestUser } from "../auth/auth.interface.js";
 import {
 	expireOverdueBookings,
 	lockBookingRow,
 	lockSeatRow,
-} from "../booking/booking.lifecycle";
+} from "../booking/booking.lifecycle.js";
 import type {
 	ICreateCheckoutSessionPayload,
 	IPaymentListQuery,
-} from "./payment.interface";
+} from "./payment.interface.js";
 
 const paymentInclude = {
 	booking: {

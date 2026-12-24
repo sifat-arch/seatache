@@ -1,5 +1,5 @@
 import Stripe from "stripe";
-import config from "../config";
+import config from "../config/index.js";
 
 // A syntactically valid placeholder keeps the module importable when Stripe is
 // not configured; the service refuses to create sessions until a real key is

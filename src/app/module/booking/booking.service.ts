@@ -6,23 +6,23 @@ import {
 	PaymentStatus,
 	Role,
 	SeatStatus,
-} from "../../../generated/prisma/enums";
-import { Prisma } from "../../../generated/prisma/client";
-import { prisma } from "../../lib/prisma";
-import { AppError } from "../../utils/AppError";
-import { buildMeta, getPagination } from "../../utils/pagination";
-import type { IRequestUser } from "../auth/auth.interface";
+} from "../../../generated/prisma/enums.js";
+import { Prisma } from "../../../generated/prisma/client.js";
+import { prisma } from "../../lib/prisma.js";
+import { AppError } from "../../utils/AppError.js";
+import { buildMeta, getPagination } from "../../utils/pagination.js";
+import type { IRequestUser } from "../auth/auth.interface.js";
 import {
 	expireOverdueBookings,
 	lockBookingRow,
 	lockSeatRow,
-} from "./booking.lifecycle";
+} from "./booking.lifecycle.js";
 import type {
 	IBookingListQuery,
 	ICreateBookingPayload,
 	IRejectBookingPayload,
 	IUpdateBookingPayload,
-} from "./booking.interface";
+} from "./booking.interface.js";
 
 const ACTIVE_BOOKING_STATUSES = [
 	BookingStatus.PENDING,

@@ -1,16 +1,16 @@
 import httpStatus from "http-status";
-import { BookingStatus } from "../../../generated/prisma/enums";
-import { Prisma } from "../../../generated/prisma/client";
-import { prisma } from "../../lib/prisma";
-import { AppError } from "../../utils/AppError";
-import { assertCanManageHostel } from "../../utils/ownership";
-import { generateSeatLabels } from "../../utils/seatLabel";
-import type { IRequestUser } from "../auth/auth.interface";
+import { BookingStatus } from "../../../generated/prisma/enums.js";
+import { Prisma } from "../../../generated/prisma/client.js";
+import { prisma } from "../../lib/prisma.js";
+import { AppError } from "../../utils/AppError.js";
+import { assertCanManageHostel } from "../../utils/ownership.js";
+import { generateSeatLabels } from "../../utils/seatLabel.js";
+import type { IRequestUser } from "../auth/auth.interface.js";
 import {
 	expireOverdueBookings,
 	type TxClient,
-} from "../booking/booking.lifecycle";
-import type { ICreateRoomPayload, IUpdateRoomPayload } from "./room.interface";
+} from "../booking/booking.lifecycle.js";
+import type { ICreateRoomPayload, IUpdateRoomPayload } from "./room.interface.js";
 
 const roomSeatsInclude = {
 	seats: { orderBy: { label: "asc" as const } },

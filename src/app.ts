@@ -3,28 +3,28 @@ import cookieParser from "cookie-parser";
 import express from "express";
 import helmet from "helmet";
 import httpStatus from "http-status";
-import config from "./app/config";
-import { globalErrorHandler } from "./app/middleware/globalErrorHandler";
-import { notFound } from "./app/middleware/notFound";
-import { AuthRoutes } from "./app/module/auth/auth.route";
+import config from "./app/config/index.js";
+import { globalErrorHandler } from "./app/middleware/globalErrorHandler.js";
+import { notFound } from "./app/middleware/notFound.js";
+import { AuthRoutes } from "./app/module/auth/auth.route.js";
 import {
 	AdminBookingRoutes,
 	BookingRoutes,
-} from "./app/module/booking/booking.route";
+} from "./app/module/booking/booking.route.js";
 import {
 	AdminHostelRoutes,
 	HostelRoutes,
-} from "./app/module/hostel/hostel.route";
-import { PaymentController } from "./app/module/payment/payment.controller";
+} from "./app/module/hostel/hostel.route.js";
+import { PaymentController } from "./app/module/payment/payment.controller.js";
 import {
 	AdminPaymentRoutes,
 	PaymentRoutes,
-} from "./app/module/payment/payment.route";
-import { ReviewRoutes } from "./app/module/review/review.route";
-import { RoomRoutes } from "./app/module/room/room.route";
-import { SeatRoutes } from "./app/module/seat/seat.route";
-import { StatsRoutes } from "./app/module/stats/stats.route";
-import { AdminUserRoutes, UserRoutes } from "./app/module/user/user.route";
+} from "./app/module/payment/payment.route.js";
+import { ReviewRoutes } from "./app/module/review/review.route.js";
+import { RoomRoutes } from "./app/module/room/room.route.js";
+import { SeatRoutes } from "./app/module/seat/seat.route.js";
+import { StatsRoutes } from "./app/module/stats/stats.route.js";
+import { AdminUserRoutes, UserRoutes } from "./app/module/user/user.route.js";
 
 const app = express();
 

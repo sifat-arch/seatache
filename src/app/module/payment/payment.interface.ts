@@ -1,4 +1,4 @@
-import type { PaymentStatus } from "../../../generated/prisma/enums";
+import type { PaymentStatus } from "../../../generated/prisma/enums.js";
 
 export interface ICreateCheckoutSessionPayload {
 	bookingId: string;
