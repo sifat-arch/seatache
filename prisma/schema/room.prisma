@@ -1,0 +1,20 @@
+model Room {
+  id           String   @id @default(uuid())
+  hostelId     String
+  hostel       Hostel   @relation(fields: [hostelId], references: [id], onDelete: Cascade)
+  roomNumber   String
+  floor        Int
+  type         RoomType
+  capacity     Int // number of seats; fixed after creation
+  monthlyRent  Decimal  @db.Decimal(10, 2) // per seat, per month
+  attachedBath Boolean  @default(false)
+  balcony      Boolean  @default(false)
+  description  String?
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+  seats        Seat[]
+
+  @@unique([hostelId, roomNumber])
+  @@index([hostelId])
+}

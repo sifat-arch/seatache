@@ -1,0 +1,21 @@
+model User {
+  id              String       @id @default(uuid())
+  name            String
+  email           String       @unique
+  passwordHash    String?
+  googleId        String?      @unique
+  provider        AuthProvider @default(LOCAL)
+  avatar          String?
+  phone           String?
+  university      String?
+  role            Role         @default(STUDENT)
+  isBlocked       Boolean      @default(false)
+  createdAt       DateTime     @default(now())
+  updatedAt       DateTime     @updatedAt
+  managedHostels  Hostel[]     @relation("HostelManager")
+  bookings        Booking[]    @relation("StudentBookings")
+  reviewedBookings Booking[]   @relation("BookingReviewer")
+  reviews         Review[]
+
+  @@index([role])
+}

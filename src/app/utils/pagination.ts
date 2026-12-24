@@ -1,0 +1,35 @@
+export type TPaginationInput = {
+	page?: number;
+	limit?: number;
+};
+
+export const getPagination = (
+	query: TPaginationInput,
+	defaultLimit = 20,
+	maxLimit = 100,
+) => {
+	const rawPage = Number(query.page ?? 1);
+	const rawLimit = Number(query.limit ?? defaultLimit);
+	const page =
+		Number.isFinite(rawPage) && rawPage >= 1 ? Math.floor(rawPage) : 1;
+	const limit =
+		Number.isFinite(rawLimit) && rawLimit >= 1
+			? Math.min(Math.floor(rawLimit), maxLimit)
+			: defaultLimit;
+
+	return {
+		page,
+		limit,
+		skip: (page - 1) * limit,
+		take: limit,
+	};
+};
+
+export const buildMeta = (page: number, limit: number, total: number) => {
+	return {
+		page,
+		limit,
+		total,
+		totalPages: total === 0 ? 0 : Math.ceil(total / limit),
+	};
+};

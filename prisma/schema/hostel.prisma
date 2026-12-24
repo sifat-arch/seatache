@@ -1,0 +1,28 @@
+model Hostel {
+  id             String         @id @default(uuid())
+  managerId      String
+  manager        User           @relation("HostelManager", fields: [managerId], references: [id], onDelete: Restrict)
+  name           String
+  slug           String         @unique
+  description    String
+  address        String
+  city           String
+  area           String
+  genderType     GenderType
+  admissionFee   Decimal        @db.Decimal(10, 2)
+  startingPrice  Decimal        @default(0) @db.Decimal(10, 2) // min active room rent, system-maintained
+  images         String[]       @default([])
+  amenities      String[]       @default([])
+  rules          String[]       @default([])
+  isFeatured     Boolean        @default(false)
+  isActive       Boolean        @default(true)
+  approvalStatus ApprovalStatus @default(PENDING)
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+  rooms          Room[]
+  reviews        Review[]
+
+  @@index([city])
+  @@index([approvalStatus, isActive])
+  @@index([managerId])
+}

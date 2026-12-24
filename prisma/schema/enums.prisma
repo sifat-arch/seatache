@@ -1,0 +1,54 @@
+enum Role {
+  STUDENT
+  MANAGER
+  ADMIN
+}
+
+enum AuthProvider {
+  LOCAL
+  GOOGLE
+}
+
+enum GenderType {
+  MALE
+  FEMALE
+  COED
+}
+
+enum ApprovalStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum RoomType {
+  SINGLE
+  DOUBLE
+  TRIPLE
+  SHARED
+}
+
+enum SeatStatus {
+  AVAILABLE
+  RESERVED
+  OCCUPIED
+  MAINTENANCE
+}
+
+enum BookingStatus {
+  PENDING
+  APPROVED
+  PAID
+  COMPLETED
+  REJECTED
+  CANCELLED
+  EXPIRED
+}
+
+enum PaymentStatus {
+  UNPAID
+  PENDING
+  SUCCEEDED
+  FAILED
+  REFUNDED
+}

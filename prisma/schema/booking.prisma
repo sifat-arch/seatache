@@ -1,0 +1,28 @@
+model Booking {
+  id                   String        @id @default(uuid())
+  studentId            String
+  student              User          @relation("StudentBookings", fields: [studentId], references: [id], onDelete: Restrict)
+  seatId               String
+  seat                 Seat          @relation(fields: [seatId], references: [id], onDelete: Restrict)
+  status               BookingStatus @default(PENDING)
+  paymentStatus        PaymentStatus @default(UNPAID)
+  moveInDate           DateTime
+  durationMonths       Int
+  endDate              DateTime // moveInDate + durationMonths
+  note                 String?
+  monthlyRentSnapshot  Decimal       @db.Decimal(10, 2)
+  admissionFeeSnapshot Decimal       @db.Decimal(10, 2)
+  totalAmount          Decimal       @db.Decimal(10, 2) // first month + admission fee
+  reviewedById         String?
+  reviewedBy           User?         @relation("BookingReviewer", fields: [reviewedById], references: [id])
+  reviewedAt           DateTime?
+  rejectionReason      String?
+  paymentDeadline      DateTime? // set on approval: now + 24h
+  createdAt            DateTime      @default(now())
+  updatedAt            DateTime      @updatedAt
+  payments             Payment[]
+
+  @@index([studentId, status])
+  @@index([seatId, status])
+  @@index([status])
+}

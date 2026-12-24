@@ -1,0 +1,11 @@
+// Prisma schema for SeatLagbe — Hostel Seat Booking System.
+// The schema is split across files in this folder; prisma.config.ts points Prisma at it.
+
+generator client {
+  provider = "prisma-client"
+  output   = "../../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}

@@ -1,0 +1,13 @@
+model Seat {
+  id        String     @id @default(uuid())
+  roomId    String
+  room      Room       @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  label     String // "A", "B", "C" or "101-A"
+  status    SeatStatus @default(AVAILABLE)
+  createdAt DateTime   @default(now())
+  updatedAt DateTime   @updatedAt
+  bookings  Booking[]
+
+  @@unique([roomId, label])
+  @@index([roomId, status])
+}

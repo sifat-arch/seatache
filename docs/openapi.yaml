@@ -1,0 +1,2983 @@
+openapi: 3.0.3
+info:
+  title: SeatLagbe — Hostel Seat Booking API
+  version: 1.0.0
+  description: |
+    Backend API for SeatLagbe, a hostel seat booking system with three roles
+    (`STUDENT`, `MANAGER`, `ADMIN`), approval-before-payment booking flow,
+    Stripe Checkout payments confirmed by a raw-body-verified webhook, and
+    role-scoped dashboards.
+
+    **Envelope conventions**
+
+    - Success: `{ success: true, statusCode, message, data, meta? }`
+    - Error: `{ success: false, statusCode, message, errors? }`
+
+    **Status codes:** `400` validation or invalid state transition, `401`
+    missing/invalid token or bad credentials, `403` wrong role, not owner or
+    blocked account, `404` not found, `409` conflict, `429` auth rate limit,
+    `502` Stripe failure, `503` Google/Stripe not configured.
+
+    The root endpoint `GET /` (outside `/api/v1`) returns API metadata and
+    `GET /api/v1/health` returns health information.
+
+    **Booking state machine**
+
+    `PENDING → APPROVED | REJECTED | CANCELLED`,
+    `APPROVED → PAID | CANCELLED | EXPIRED`, `PAID → COMPLETED`. Any other
+    transition returns `400`.
+servers:
+  - url: /api/v1
+    description: Same-origin API base path
+  - url: http://localhost:5000/api/v1
+    description: Local development
+security:
+  - bearerAuth: []
+tags:
+  - name: Auth
+  - name: Users
+  - name: Admin Users
+  - name: Hostels
+  - name: Rooms
+  - name: Seats
+  - name: Admin Hostels
+  - name: Bookings
+  - name: Payments
+  - name: Stats
+  - name: Reviews
+  - name: System
+paths:
+  /health:
+    get:
+      tags: [System]
+      summary: Health check
+      security: []
+      responses:
+        '200':
+          description: API is healthy
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          environment:
+                            type: string
+                            example: development
+                          timestamp:
+                            type: string
+                            format: date-time
+  /auth/register:
+    post:
+      tags: [Auth]
+      summary: Register a STUDENT account
+      description: |
+        Creates a `STUDENT` account with a bcrypt-hashed password. Unknown
+        body fields (for example `role` or `isBlocked`) are rejected with 400.
+        Rate-limited to 30 requests per 15 minutes per IP.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegisterInput'
+      responses:
+        '201':
+          description: Account registered and JWT issued
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/AuthResult'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  /auth/login:
+    post:
+      tags: [Auth]
+      summary: Log in with email and password
+      description: |
+        Wrong email, Google-only account and wrong password all return the same
+        generic 401 message. Blocked accounts receive 403. Rate-limited.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginInput'
+      responses:
+        '200':
+          description: Logged in
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/AuthResult'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  /auth/google:
+    post:
+      tags: [Auth]
+      summary: Log in or register with a Google ID token
+      description: |
+        Verifies the Google ID token with `google-auth-library`, finds or
+        creates a `STUDENT` account and returns the same SeatLagbe JWT as
+        password login. Blocked users receive 403. Rate-limited.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GoogleLoginInput'
+      responses:
+        '200':
+          description: Logged in with Google
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/AuthResult'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /auth/me:
+    get:
+      tags: [Auth]
+      summary: Get the current authenticated user
+      description: Restores the session after a page reload.
+      responses:
+        '200':
+          description: Current user
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/UserPublic'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /users/me:
+    patch:
+      tags: [Users]
+      summary: Update own profile
+      description: |
+        Only `name`, `phone`, `university` and `avatar` can be changed. Email
+        and role are read-only; unknown fields are rejected with 400.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateProfileInput'
+      responses:
+        '200':
+          description: Profile updated
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/UserPublic'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /admin/users:
+    get:
+      tags: [Admin Users]
+      summary: List and search users
+      description: Admin only. Ordered by newest first.
+      parameters:
+        - name: search
+          in: query
+          description: Case-insensitive match on name or email
+          schema:
+            type: string
+            maxLength: 100
+        - name: role
+          in: query
+          schema:
+            $ref: '#/components/schemas/Role'
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: Paginated users
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/UserPublic'
+                      meta:
+                        $ref: '#/components/schemas/PaginationMeta'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /admin/users/{id}/role:
+    patch:
+      tags: [Admin Users]
+      summary: Change a user's role
+      description: |
+        Admin only. The new role takes effect on the user's very next request,
+        even with an already-issued token. An admin cannot change their own
+        role (400).
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChangeRoleInput'
+      responses:
+        '200':
+          description: Role updated
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/UserPublic'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /admin/users/{id}/block:
+    patch:
+      tags: [Admin Users]
+      summary: Block or unblock a user
+      description: |
+        Admin only. If `isBlocked` is omitted the current state is toggled.
+        Blocking also rejects already-issued tokens and login attempts. An
+        admin cannot block or unblock their own account (400).
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BlockUserInput'
+      responses:
+        '200':
+          description: Block state updated
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/UserPublic'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /hostels:
+    get:
+      tags: [Hostels]
+      summary: Browse approved hostels
+      description: |
+        Public. Returns only hostels with `approvalStatus = APPROVED` and
+        `isActive = true`, with server-side search, filters, sorting and
+        pagination. `amenities` matches hostels that have every requested
+        amenity and accepts either comma-separated or repeated values.
+      security: []
+      parameters:
+        - name: search
+          in: query
+          description: Case-insensitive contains match on name, area or city
+          schema:
+            type: string
+            maxLength: 100
+        - name: city
+          in: query
+          description: Case-insensitive contains match on city
+          schema:
+            type: string
+            maxLength: 80
+        - name: genderType
+          in: query
+          schema:
+            $ref: '#/components/schemas/GenderType'
+        - name: minPrice
+          in: query
+          description: Minimum `startingPrice`
+          schema:
+            type: number
+            minimum: 0
+        - name: maxPrice
+          in: query
+          description: Maximum `startingPrice` (must be >= `minPrice`)
+          schema:
+            type: number
+            minimum: 0
+        - name: amenities
+          in: query
+          description: 'Comma-separated (`WiFi,Meals`) or repeated (`amenities=WiFi&amenities=Meals`)'
+          style: form
+          explode: true
+          schema:
+            type: array
+            maxItems: 30
+            items:
+              type: string
+              maxLength: 50
+        - name: sort
+          in: query
+          schema:
+            type: string
+            enum: [newest, price_asc, price_desc, name]
+            default: newest
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 50
+            default: 12
+      responses:
+        '200':
+          description: Paginated public hostels
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/HostelSummary'
+                      meta:
+                        $ref: '#/components/schemas/PaginationMeta'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+    post:
+      tags: [Hostels]
+      summary: Create a hostel
+      description: |
+        Manager (own) or Admin. A manager-created hostel starts with
+        `approvalStatus: PENDING`; an admin-created hostel starts `APPROVED`.
+        The slug is generated server-side and `startingPrice` starts at 0.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateHostelInput'
+      responses:
+        '201':
+          description: Hostel created
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/HostelManagedBase'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /hostels/featured:
+    get:
+      tags: [Hostels]
+      summary: Get featured approved hostels
+      description: Public. Up to 6 featured, approved, active hostels, newest first.
+      security: []
+      responses:
+        '200':
+          description: Featured hostels
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/HostelSummary'
+  /hostels/my:
+    get:
+      tags: [Hostels]
+      summary: Get the caller's own hostels with rooms, seats and counts
+      description: |
+        Manager or Admin. Returns active hostels managed by the caller with
+        active rooms, their seats, seat status counts, `roomCount` and an
+        approval badge. Overdue bookings are expired first.
+      responses:
+        '200':
+          description: Managed hostels
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/HostelManaged'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /hostels/{id}:
+    get:
+      tags: [Hostels]
+      summary: Get hostel details
+      description: |
+        Public. Only approved, active hostels are returned (otherwise 404).
+        Includes active rooms with seats, reviews (with reviewer name/avatar),
+        `reviewCount` and `averageRating`. Overdue bookings are expired first.
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+      security: []
+      responses:
+        '200':
+          description: Hostel details
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/HostelDetails'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    patch:
+      tags: [Hostels]
+      summary: Update a hostel
+      description: |
+        Owning manager or Admin. Only descriptive fields can be changed.
+        `approvalStatus`, `isFeatured`, `isActive` and `startingPrice` are
+        managed by admins or the system and are rejected here with 400.
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateHostelInput'
+      responses:
+        '200':
+          description: Hostel updated
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/HostelManagedBase'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    delete:
+      tags: [Hostels]
+      summary: Delete or archive a hostel
+      description: |
+        Owning manager or Admin. Returns 409 if the hostel has any `APPROVED`
+        or `PAID` booking. If there are no bookings at all the hostel is
+        hard-deleted (`archived: false`). If historical bookings exist, pending
+        applications are cancelled and the hostel is archived
+        (`isActive: false`, `isFeatured: false`, `archived: true`) so booking
+        and payment history survive.
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+      responses:
+        '200':
+          description: Deleted or archived
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ArchiveResult'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /hostels/{hostelId}/rooms:
+    post:
+      tags: [Rooms]
+      summary: Create a room with auto-generated seats
+      description: |
+        Owning manager or Admin. Creates the room and `capacity` seats labelled
+        `A`, `B`, `C`, … in one transaction, then recalculates the hostel's
+        `startingPrice`. Room numbers are unique within a hostel (409).
+      parameters:
+        - name: hostelId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateRoomInput'
+      responses:
+        '201':
+          description: Room created with seats
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/RoomWithSeats'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /rooms/{id}:
+    patch:
+      tags: [Rooms]
+      summary: Update a room
+      description: |
+        Owning manager or Admin. `capacity` is immutable after creation and is
+        rejected with 400 (including a validation error at path `capacity`).
+        Changing `monthlyRent` recalculates the hostel's `startingPrice`.
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateRoomInput'
+      responses:
+        '200':
+          description: Room updated
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/RoomWithSeats'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+    delete:
+      tags: [Rooms]
+      summary: Delete or archive a room
+      description: |
+        Owning manager or Admin. Returns 409 if the room has an `APPROVED` or
+        `PAID` booking. With no booking history the room is hard-deleted;
+        otherwise pending applications are cancelled and the room is archived
+        (`isActive: false`). `startingPrice` is recalculated either way.
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+      responses:
+        '200':
+          description: Deleted or archived
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ArchiveResult'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /seats/{id}:
+    patch:
+      tags: [Seats]
+      summary: Rename a seat or toggle AVAILABLE / MAINTENANCE
+      description: |
+        Owning manager or Admin. `label` renames the seat. `status` can only
+        be set to `AVAILABLE` or `MAINTENANCE`: changing the status of a seat
+        with an active (`PENDING`, `APPROVED` or `PAID`) booking returns 409;
+        only an `AVAILABLE` seat can enter maintenance and only a
+        `MAINTENANCE` seat can return to `AVAILABLE` (409 otherwise). Labels
+        must be unique within the room (409).
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateSeatInput'
+      responses:
+        '200':
+          description: Seat updated
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/SeatWithRoom'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /admin/hostels:
+    get:
+      tags: [Admin Hostels]
+      summary: List all hostels for moderation
+      description: Admin only. Includes rooms (with seats), manager, review stats and seat counts.
+      parameters:
+        - name: search
+          in: query
+          description: Case-insensitive match on name, area, city or manager name
+          schema:
+            type: string
+            maxLength: 100
+        - name: approvalStatus
+          in: query
+          schema:
+            $ref: '#/components/schemas/ApprovalStatus'
+        - name: isActive
+          in: query
+          schema:
+            type: string
+            enum: ['true', 'false']
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: Paginated hostels
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/HostelAdmin'
+                      meta:
+                        $ref: '#/components/schemas/PaginationMeta'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /admin/hostels/{id}/approve:
+    patch:
+      tags: [Admin Hostels]
+      summary: Approve/reject, feature or activate/deactivate a hostel
+      description: |
+        Admin only. Provide at least one of `approvalStatus`, `isFeatured` or
+        `isActive`.
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminUpdateHostelInput'
+      responses:
+        '200':
+          description: Hostel updated
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/HostelManagedBase'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /bookings:
+    post:
+      tags: [Bookings]
+      summary: Apply for a seat
+      description: |
+        Student only. Creates a `PENDING` application for an `AVAILABLE` seat
+        in an approved, active hostel and active room. Snapshots the room's
+        monthly rent and the hostel's admission fee onto the booking and
+        computes `endDate = moveInDate + durationMonths`. A student holding
+        any `PENDING`, `APPROVED` or `PAID` booking receives 409. Unknown body
+        fields are rejected with 400.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateBookingInput'
+      responses:
+        '201':
+          description: Application created
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/Booking'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /bookings/my:
+    get:
+      tags: [Bookings]
+      summary: List the student's own bookings
+      description: Overdue `APPROVED` bookings are expired before the list is returned.
+      parameters:
+        - $ref: '#/components/parameters/BookingStatusQuery'
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: Paginated bookings with payment status
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/Booking'
+                      meta:
+                        $ref: '#/components/schemas/PaginationMeta'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /bookings/manager:
+    get:
+      tags: [Bookings]
+      summary: List applications for the manager's own hostels
+      parameters:
+        - $ref: '#/components/parameters/BookingStatusQuery'
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: Paginated bookings for own hostels
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/Booking'
+                      meta:
+                        $ref: '#/components/schemas/PaginationMeta'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /bookings/{id}:
+    get:
+      tags: [Bookings]
+      summary: Get booking details
+      description: |
+        Viewable by the owning student, the manager who owns the hostel, or an
+        admin. Includes payments, newest first.
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+      responses:
+        '200':
+          description: Booking details with payments
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/BookingDetail'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    patch:
+      tags: [Bookings]
+      summary: Edit a pending application
+      description: |
+        Owning student only, and only while the booking is `PENDING`. Provide
+        at least one of `moveInDate` or `note`. `endDate` is recalculated.
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateBookingInput'
+      responses:
+        '200':
+          description: Booking updated
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/BookingDetail'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /bookings/{id}/cancel:
+    patch:
+      tags: [Bookings]
+      summary: Cancel own PENDING or APPROVED booking
+      description: |
+        Student (own booking only). Transitions `PENDING` or `APPROVED` to
+        `CANCELLED`. If the booking was `APPROVED`, the seat returns to
+        `AVAILABLE`. Any other state returns 400.
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+      responses:
+        '200':
+          description: Booking cancelled
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/BookingDetail'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /bookings/{id}/approve:
+    patch:
+      tags: [Bookings]
+      summary: Approve a pending application
+      description: |
+        Owning manager or Admin. Runs in a transaction with seat → booking row
+        locks: re-checks that the seat is `AVAILABLE`, sets the booking to
+        `APPROVED`, the seat to `RESERVED`, sets
+        `paymentDeadline = now + 24 hours`, and auto-rejects all other
+        `PENDING` applications for the same seat with reason
+        `"Seat booked by another student"`. A concurrent losing approval
+        returns 409 ("This seat was just booked by another student").
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+      responses:
+        '200':
+          description: Booking approved
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/BookingDetail'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /bookings/{id}/reject:
+    patch:
+      tags: [Bookings]
+      summary: Reject a pending application
+      description: |
+        Owning manager or Admin. Only `PENDING` applications can be rejected.
+        A non-empty `reason` is required; the seat remains `AVAILABLE`.
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RejectBookingInput'
+      responses:
+        '200':
+          description: Booking rejected
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/BookingDetail'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /bookings/{id}/complete:
+    patch:
+      tags: [Bookings]
+      summary: Complete a paid booking
+      description: |
+        Owning manager or Admin. Only `PAID` bookings can be completed. Sets
+        the booking to `COMPLETED` and frees the seat (`AVAILABLE`).
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+      responses:
+        '200':
+          description: Booking completed
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/BookingDetail'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /admin/bookings:
+    get:
+      tags: [Bookings]
+      summary: List all bookings
+      description: Admin only. Newest first.
+      parameters:
+        - $ref: '#/components/parameters/BookingStatusQuery'
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: Paginated bookings
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/Booking'
+                      meta:
+                        $ref: '#/components/schemas/PaginationMeta'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /payments/create-checkout-session:
+    post:
+      tags: [Payments]
+      summary: Create a Stripe Checkout session for an approved booking
+      description: |
+        Student only, own booking, status must be `APPROVED` and not past its
+        payment deadline. Creates a Stripe Checkout Session in `payment` mode
+        for `totalAmount` in USD (`unit_amount = round(totalAmount * 100)`).
+        Returns the hosted checkout `url`. Also creates a `PENDING` Payment row
+        and sets `Booking.paymentStatus = PENDING`. Returns 400 for non-approved
+        bookings, 502 if Stripe fails, 503 if Stripe is not configured, and
+        409 if the booking stops awaiting payment while Stripe is responding.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CheckoutSessionInput'
+      responses:
+        '201':
+          description: Checkout session created
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/CheckoutSessionResult'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '502':
+          $ref: '#/components/responses/BadGateway'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /payments/webhook:
+    post:
+      tags: [Payments]
+      summary: Stripe webhook (signature-verified, raw body)
+      description: |
+        Called by Stripe only — no JWT. The server verifies the
+        `Stripe-Signature` header against the exact raw request bytes and
+        `STRIPE_WEBHOOK_SECRET`. Missing or invalid signatures return 400.
+
+        - `checkout.session.completed`: records the payment as `SUCCEEDED`
+          (saving `stripePaymentIntentId` and `paidAt`) and, when the booking
+          is still `APPROVED`, moves it to `PAID` / `paymentStatus: SUCCEEDED`
+          and marks the seat `OCCUPIED` in one transaction. Replaying the
+          event after the payment is already `SUCCEEDED` is idempotent and
+          returns `processed: false, idempotent: true`. A second paid session
+          for an already `PAID` booking is recorded with `processed: true`
+          without double-charging the seat or changing timestamps. Unknown
+          sessions and unhandled event types are acknowledged with 200 and
+          `processed: false`. Payments completed for a non-`APPROVED` booking
+          (for example after expiry or cancellation) are recorded as
+          `SUCCEEDED` with `ignoredBookingStatus`, but never revive the booking
+          or occupy the seat.
+        - `checkout.session.expired`: marks any matching `PENDING` payment
+          `FAILED` only; the booking remains `APPROVED` until its 24-hour
+          deadline or until the student cancels.
+      security: []
+      parameters:
+        - name: Stripe-Signature
+          in: header
+          required: true
+          description: Stripe webhook signature header (e.g. `t=...,v1=...`)
+          schema:
+            type: string
+      requestBody:
+        required: true
+        description: Raw Stripe event JSON bytes (must not be transformed before verification)
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        '200':
+          description: Event received
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/WebhookResult'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /payments/my:
+    get:
+      tags: [Payments]
+      summary: List the student's own payments
+      parameters:
+        - $ref: '#/components/parameters/PaymentStatusQuery'
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: Paginated payments with total revenue in scope
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/PaymentWithBooking'
+                      meta:
+                        $ref: '#/components/schemas/PaymentListMeta'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /payments/manager:
+    get:
+      tags: [Payments]
+      summary: List payments for the manager's own hostels
+      parameters:
+        - $ref: '#/components/parameters/PaymentStatusQuery'
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: Paginated payments with total revenue in scope
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/PaymentWithBooking'
+                      meta:
+                        $ref: '#/components/schemas/PaymentListMeta'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /admin/payments:
+    get:
+      tags: [Payments]
+      summary: List all payments and platform revenue
+      parameters:
+        - $ref: '#/components/parameters/PaymentStatusQuery'
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: Paginated payments with platform revenue
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/PaymentWithBooking'
+                      meta:
+                        $ref: '#/components/schemas/PaymentListMeta'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /stats/student:
+    get:
+      tags: [Stats]
+      summary: Student dashboard stats
+      responses:
+        '200':
+          description: Student stats
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/StudentStats'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /stats/manager:
+    get:
+      tags: [Stats]
+      summary: Manager dashboard stats
+      responses:
+        '200':
+          description: Manager stats
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ManagerStats'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /stats/admin:
+    get:
+      tags: [Stats]
+      summary: Admin dashboard stats
+      responses:
+        '200':
+          description: Admin stats
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/AdminStats'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /stats/me:
+    get:
+      tags: [Stats]
+      summary: Stats for the caller's current role
+      description: Dispatches to the student, manager or admin stats shape based on the database role.
+      responses:
+        '200':
+          description: Role-specific stats
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        oneOf:
+                          - $ref: '#/components/schemas/StudentStats'
+                          - $ref: '#/components/schemas/ManagerStats'
+                          - $ref: '#/components/schemas/AdminStats'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /reviews:
+    post:
+      tags: [Reviews]
+      summary: Write a review for a hostel (bonus)
+      description: |
+        Student only. Requires at least one `PAID` or `COMPLETED` booking at
+        the hostel (otherwise 403). One review per student per hostel (409).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateReviewInput'
+      responses:
+        '201':
+          description: Review created
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/Review'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /reviews/{id}:
+    patch:
+      tags: [Reviews]
+      summary: Edit own review (bonus)
+      description: Owning student only. Provide at least one of `rating` or `comment`.
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateReviewInput'
+      responses:
+        '200':
+          description: Review updated
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/Review'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    delete:
+      tags: [Reviews]
+      summary: Delete own review (bonus)
+      description: Owning student only.
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+      responses:
+        '200':
+          description: Review deleted
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ReviewDeleteResult'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: 'JWT issued by register/login/google. Sent as `Authorization: Bearer <token>`.'
+  parameters:
+    IdPath:
+      name: id
+      in: path
+      required: true
+      description: Resource UUID
+      schema:
+        type: string
+        format: uuid
+    Page:
+      name: page
+      in: query
+      schema:
+        type: integer
+        minimum: 1
+        default: 1
+    Limit:
+      name: limit
+      in: query
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 20
+    BookingStatusQuery:
+      name: status
+      in: query
+      schema:
+        $ref: '#/components/schemas/BookingStatus'
+    PaymentStatusQuery:
+      name: status
+      in: query
+      schema:
+        $ref: '#/components/schemas/PaymentStatus'
+  responses:
+    BadRequest:
+      description: Validation failed or invalid state transition
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            success: false
+            statusCode: 400
+            message: Move-in date cannot be in the past.
+            errors:
+              - path: moveInDate
+                message: Move-in date cannot be in the past.
+    Unauthorized:
+      description: Missing, invalid or expired token; or invalid credentials
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            success: false
+            statusCode: 401
+            message: Invalid email or password.
+    Forbidden:
+      description: Wrong role, not the owner, or the account is blocked
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            success: false
+            statusCode: 403
+            message: Forbidden. You don't have permission to access this resource.
+    NotFound:
+      description: Resource not found
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            success: false
+            statusCode: 404
+            message: Booking not found.
+    Conflict:
+      description: Conflict (duplicate, seat taken, active booking exists, invalid state for the resource)
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            success: false
+            statusCode: 409
+            message: This seat was just booked by another student.
+    TooManyRequests:
+      description: Too many authentication attempts
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            success: false
+            statusCode: 429
+            message: Too many authentication attempts. Please try again in a few minutes.
+    BadGateway:
+      description: Upstream payment provider failure
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            success: false
+            statusCode: 502
+            message: Unable to create a Stripe checkout session. Please try again.
+    ServiceUnavailable:
+      description: Optional integration is not configured
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            success: false
+            statusCode: 503
+            message: Stripe payments are not configured on the server.
+  schemas:
+    # ---------- Envelopes ----------
+    SuccessEnvelope:
+      type: object
+      required: [success, statusCode, message, data]
+      properties:
+        success:
+          type: boolean
+          enum: [true]
+        statusCode:
+          type: integer
+        message:
+          type: string
+        data: {}
+        meta:
+          type: object
+          additionalProperties: true
+    ErrorResponse:
+      type: object
+      required: [success, statusCode, message]
+      properties:
+        success:
+          type: boolean
+          enum: [false]
+        statusCode:
+          type: integer
+        message:
+          type: string
+        errors:
+          type: array
+          items:
+            type: object
+            required: [path, message]
+            properties:
+              path:
+                type: string
+              message:
+                type: string
+    PaginationMeta:
+      type: object
+      required: [page, limit, total, totalPages]
+      properties:
+        page:
+          type: integer
+        limit:
+          type: integer
+        total:
+          type: integer
+        totalPages:
+          type: integer
+    PaymentListMeta:
+      allOf:
+        - $ref: '#/components/schemas/PaginationMeta'
+        - type: object
+          required: [totalRevenue]
+          properties:
+            totalRevenue:
+              type: number
+              description: Sum of SUCCEEDED payments in the caller's scope, ignoring the current `status` filter
+    ArchiveResult:
+      type: object
+      required: [deleted, archived]
+      properties:
+        deleted:
+          type: boolean
+          example: true
+        archived:
+          type: boolean
+          description: '`true` when the record had booking history and was archived instead of hard-deleted'
+    ReviewDeleteResult:
+      type: object
+      required: [id, deleted]
+      properties:
+        id:
+          type: string
+          format: uuid
+        deleted:
+          type: boolean
+    Decimal:
+      type: string
+      description: Decimal value serialized as a string
+      example: '5100'
+
+    # ---------- Enums ----------
+    Role:
+      type: string
+      enum: [STUDENT, MANAGER, ADMIN]
+    AuthProvider:
+      type: string
+      enum: [LOCAL, GOOGLE]
+    GenderType:
+      type: string
+      enum: [MALE, FEMALE, COED]
+    ApprovalStatus:
+      type: string
+      enum: [PENDING, APPROVED, REJECTED]
+    RoomType:
+      type: string
+      enum: [SINGLE, DOUBLE, TRIPLE, SHARED]
+    SeatStatus:
+      type: string
+      enum: [AVAILABLE, RESERVED, OCCUPIED, MAINTENANCE]
+    BookingStatus:
+      type: string
+      enum: [PENDING, APPROVED, PAID, COMPLETED, REJECTED, CANCELLED, EXPIRED]
+    PaymentStatus:
+      type: string
+      enum: [UNPAID, PENDING, SUCCEEDED, FAILED, REFUNDED]
+
+    # ---------- Auth & users ----------
+    RegisterInput:
+      type: object
+      additionalProperties: false
+      required: [name, email, password]
+      properties:
+        name:
+          type: string
+          minLength: 2
+          maxLength: 100
+        email:
+          type: string
+          format: email
+        password:
+          type: string
+          minLength: 6
+          maxLength: 72
+        phone:
+          type: string
+          maxLength: 30
+    LoginInput:
+      type: object
+      required: [email, password]
+      properties:
+        email:
+          type: string
+          format: email
+        password:
+          type: string
+          minLength: 1
+    GoogleLoginInput:
+      type: object
+      required: [credential]
+      properties:
+        credential:
+          type: string
+          description: Google ID token obtained by the client
+    AuthResult:
+      type: object
+      required: [token, accessToken, user]
+      properties:
+        token:
+          type: string
+          description: JWT (same value as `accessToken`)
+        accessToken:
+          type: string
+          description: Alias of `token`
+        user:
+          $ref: '#/components/schemas/UserPublic'
+    UserPublic:
+      type: object
+      required: [id, name, email, role, provider, isBlocked, createdAt, updatedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        email:
+          type: string
+          format: email
+        phone:
+          type: string
+          nullable: true
+        university:
+          type: string
+          nullable: true
+        avatar:
+          type: string
+          nullable: true
+        role:
+          $ref: '#/components/schemas/Role'
+        provider:
+          $ref: '#/components/schemas/AuthProvider'
+        isBlocked:
+          type: boolean
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    UpdateProfileInput:
+      type: object
+      additionalProperties: false
+      description: At least one field must be provided.
+      properties:
+        name:
+          type: string
+          minLength: 2
+          maxLength: 100
+        phone:
+          type: string
+          maxLength: 30
+          nullable: true
+        university:
+          type: string
+          maxLength: 150
+          nullable: true
+        avatar:
+          type: string
+          format: uri
+          nullable: true
+          description: Must be an http(s) URL
+    ChangeRoleInput:
+      type: object
+      additionalProperties: false
+      required: [role]
+      properties:
+        role:
+          $ref: '#/components/schemas/Role'
+    BlockUserInput:
+      type: object
+      additionalProperties: false
+      properties:
+        isBlocked:
+          type: boolean
+          description: Explicit state; omit to toggle the current state
+
+    # ---------- Hostels, rooms, seats ----------
+    ManagerPublic:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        phone:
+          type: string
+          nullable: true
+        avatar:
+          type: string
+          nullable: true
+    HostelBase:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        managerId:
+          type: string
+          format: uuid
+        name:
+          type: string
+        slug:
+          type: string
+        description:
+          type: string
+        address:
+          type: string
+        city:
+          type: string
+        area:
+          type: string
+        genderType:
+          $ref: '#/components/schemas/GenderType'
+        admissionFee:
+          $ref: '#/components/schemas/Decimal'
+        startingPrice:
+          $ref: '#/components/schemas/Decimal'
+        images:
+          type: array
+          items:
+            type: string
+        amenities:
+          type: array
+          items:
+            type: string
+        rules:
+          type: array
+          items:
+            type: string
+        isFeatured:
+          type: boolean
+        isActive:
+          type: boolean
+        approvalStatus:
+          $ref: '#/components/schemas/ApprovalStatus'
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    HostelSummary:
+      allOf:
+        - $ref: '#/components/schemas/HostelBase'
+        - type: object
+          properties:
+            manager:
+              $ref: '#/components/schemas/ManagerPublic'
+            roomCount:
+              type: integer
+            reviewCount:
+              type: integer
+            averageRating:
+              type: number
+              description: Average rating rounded to one decimal, 0 when there are no reviews
+    Seat:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        roomId:
+          type: string
+          format: uuid
+        label:
+          type: string
+          example: A
+        status:
+          $ref: '#/components/schemas/SeatStatus'
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    Room:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        hostelId:
+          type: string
+          format: uuid
+        roomNumber:
+          type: string
+        floor:
+          type: integer
+        type:
+          $ref: '#/components/schemas/RoomType'
+        capacity:
+          type: integer
+        monthlyRent:
+          $ref: '#/components/schemas/Decimal'
+        attachedBath:
+          type: boolean
+        balcony:
+          type: boolean
+        description:
+          type: string
+          nullable: true
+        isActive:
+          type: boolean
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    RoomWithSeats:
+      allOf:
+        - $ref: '#/components/schemas/Room'
+        - type: object
+          properties:
+            seats:
+              type: array
+              items:
+                $ref: '#/components/schemas/Seat'
+    HostelDetails:
+      allOf:
+        - $ref: '#/components/schemas/HostelBase'
+        - type: object
+          properties:
+            manager:
+              $ref: '#/components/schemas/ManagerPublic'
+            rooms:
+              type: array
+              description: Active rooms ordered by floor, then room number
+              items:
+                $ref: '#/components/schemas/RoomWithSeats'
+            reviews:
+              type: array
+              items:
+                $ref: '#/components/schemas/ReviewInHostel'
+            reviewCount:
+              type: integer
+            averageRating:
+              type: number
+    HostelManagedBase:
+      allOf:
+        - $ref: '#/components/schemas/HostelBase'
+        - type: object
+          properties:
+            manager:
+              $ref: '#/components/schemas/ManagerPublic'
+    HostelManaged:
+      allOf:
+        - $ref: '#/components/schemas/HostelBase'
+        - type: object
+          properties:
+            rooms:
+              type: array
+              description: Active rooms with seats
+              items:
+                $ref: '#/components/schemas/RoomWithSeats'
+            roomCount:
+              type: integer
+            totalSeats:
+              type: integer
+            availableSeats:
+              type: integer
+            reservedSeats:
+              type: integer
+            occupiedSeats:
+              type: integer
+            maintenanceSeats:
+              type: integer
+    HostelAdmin:
+      allOf:
+        - $ref: '#/components/schemas/HostelBase'
+        - type: object
+          properties:
+            manager:
+              $ref: '#/components/schemas/ManagerPublic'
+            rooms:
+              type: array
+              items:
+                $ref: '#/components/schemas/RoomWithSeats'
+            roomCount:
+              type: integer
+            totalSeats:
+              type: integer
+            availableSeats:
+              type: integer
+            reservedSeats:
+              type: integer
+            occupiedSeats:
+              type: integer
+            maintenanceSeats:
+              type: integer
+            reviewCount:
+              type: integer
+            averageRating:
+              type: number
+    CreateHostelInput:
+      type: object
+      additionalProperties: false
+      required:
+        - name
+        - description
+        - address
+        - city
+        - area
+        - genderType
+        - admissionFee
+      properties:
+        name:
+          type: string
+          minLength: 2
+          maxLength: 120
+        description:
+          type: string
+          minLength: 10
+          maxLength: 5000
+        address:
+          type: string
+          minLength: 3
+          maxLength: 300
+        city:
+          type: string
+          minLength: 2
+          maxLength: 80
+        area:
+          type: string
+          minLength: 2
+          maxLength: 100
+        genderType:
+          $ref: '#/components/schemas/GenderType'
+        admissionFee:
+          type: number
+          minimum: 0
+          description: Money value with at most 2 decimal places
+        images:
+          type: array
+          maxItems: 10
+          default: []
+          items:
+            type: string
+            format: uri
+        amenities:
+          type: array
+          maxItems: 30
+          default: []
+          items:
+            type: string
+            maxLength: 50
+        rules:
+          type: array
+          maxItems: 30
+          default: []
+          items:
+            type: string
+            maxLength: 300
+    UpdateHostelInput:
+      type: object
+      additionalProperties: false
+      description: At least one descriptive field must be provided.
+      properties:
+        name:
+          type: string
+          minLength: 2
+          maxLength: 120
+        description:
+          type: string
+          minLength: 10
+          maxLength: 5000
+        address:
+          type: string
+          minLength: 3
+          maxLength: 300
+        city:
+          type: string
+          minLength: 2
+          maxLength: 80
+        area:
+          type: string
+          minLength: 2
+          maxLength: 100
+        genderType:
+          $ref: '#/components/schemas/GenderType'
+        admissionFee:
+          type: number
+          minimum: 0
+        images:
+          type: array
+          maxItems: 10
+          items:
+            type: string
+            format: uri
+        amenities:
+          type: array
+          maxItems: 30
+          items:
+            type: string
+            maxLength: 50
+        rules:
+          type: array
+          maxItems: 30
+          items:
+            type: string
+            maxLength: 300
+    AdminUpdateHostelInput:
+      type: object
+      additionalProperties: false
+      description: At least one of approvalStatus, isFeatured or isActive is required.
+      properties:
+        approvalStatus:
+          $ref: '#/components/schemas/ApprovalStatus'
+        isFeatured:
+          type: boolean
+        isActive:
+          type: boolean
+    CreateRoomInput:
+      type: object
+      additionalProperties: false
+      required: [roomNumber, floor, type, capacity, monthlyRent]
+      properties:
+        roomNumber:
+          type: string
+          minLength: 1
+          maxLength: 20
+        floor:
+          type: integer
+          minimum: -5
+          maximum: 200
+        type:
+          $ref: '#/components/schemas/RoomType'
+        capacity:
+          type: integer
+          minimum: 1
+          maximum: 52
+        monthlyRent:
+          type: number
+          exclusiveMinimum: true
+          minimum: 0
+          description: Per seat, per month; must be positive
+        attachedBath:
+          type: boolean
+          default: false
+        balcony:
+          type: boolean
+          default: false
+        description:
+          type: string
+          maxLength: 1000
+          nullable: true
+    UpdateRoomInput:
+      type: object
+      additionalProperties: false
+      description: |
+        At least one editable field must be provided. `capacity` is immutable:
+        sending it returns 400 with a validation error at path `capacity`.
+      properties:
+        roomNumber:
+          type: string
+          minLength: 1
+          maxLength: 20
+        floor:
+          type: integer
+          minimum: -5
+          maximum: 200
+        type:
+          $ref: '#/components/schemas/RoomType'
+        monthlyRent:
+          type: number
+          exclusiveMinimum: true
+          minimum: 0
+        attachedBath:
+          type: boolean
+        balcony:
+          type: boolean
+        description:
+          type: string
+          maxLength: 1000
+          nullable: true
+    SeatWithRoom:
+      allOf:
+        - $ref: '#/components/schemas/Seat'
+        - type: object
+          properties:
+            room:
+              type: object
+              properties:
+                id:
+                  type: string
+                  format: uuid
+                roomNumber:
+                  type: string
+                hostelId:
+                  type: string
+                  format: uuid
+    UpdateSeatInput:
+      type: object
+      additionalProperties: false
+      description: At least one of `label` or `status` must be provided.
+      properties:
+        label:
+          type: string
+          minLength: 1
+          maxLength: 20
+        status:
+          type: string
+          enum: [AVAILABLE, MAINTENANCE]
+          description: Only AVAILABLE or MAINTENANCE can be set manually
+
+    # ---------- Bookings ----------
+    Booking:
+      type: object
+      required:
+        - id
+        - studentId
+        - seatId
+        - status
+        - paymentStatus
+        - moveInDate
+        - durationMonths
+        - endDate
+        - monthlyRentSnapshot
+        - admissionFeeSnapshot
+        - totalAmount
+        - createdAt
+        - updatedAt
+      properties:
+        id:
+          type: string
+          format: uuid
+        studentId:
+          type: string
+          format: uuid
+        seatId:
+          type: string
+          format: uuid
+        status:
+          $ref: '#/components/schemas/BookingStatus'
+        paymentStatus:
+          $ref: '#/components/schemas/PaymentStatus'
+        moveInDate:
+          type: string
+          format: date-time
+        durationMonths:
+          type: integer
+          minimum: 1
+          maximum: 12
+        endDate:
+          type: string
+          format: date-time
+          description: '`moveInDate + durationMonths`'
+        note:
+          type: string
+          nullable: true
+        monthlyRentSnapshot:
+          $ref: '#/components/schemas/Decimal'
+        admissionFeeSnapshot:
+          $ref: '#/components/schemas/Decimal'
+        totalAmount:
+          $ref: '#/components/schemas/Decimal'
+          description: '`monthlyRentSnapshot + admissionFeeSnapshot`'
+        reviewedById:
+          type: string
+          format: uuid
+          nullable: true
+        reviewedAt:
+          type: string
+          format: date-time
+          nullable: true
+        rejectionReason:
+          type: string
+          nullable: true
+        paymentDeadline:
+          type: string
+          format: date-time
+          nullable: true
+          description: Set on approval to now + 24 hours; cleared when paid
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+        student:
+          $ref: '#/components/schemas/UserPublic'
+        seat:
+          $ref: '#/components/schemas/BookingSeat'
+        reviewedBy:
+          type: object
+          nullable: true
+          properties:
+            id:
+              type: string
+              format: uuid
+            name:
+              type: string
+            role:
+              $ref: '#/components/schemas/Role'
+        payments:
+          type: array
+          items:
+            $ref: '#/components/schemas/Payment'
+    BookingDetail:
+      allOf:
+        - $ref: '#/components/schemas/Booking'
+        - type: object
+          required: [payments]
+          properties:
+            payments:
+              type: array
+              items:
+                $ref: '#/components/schemas/Payment'
+    BookingSeat:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        label:
+          type: string
+        status:
+          $ref: '#/components/schemas/SeatStatus'
+        room:
+          type: object
+          properties:
+            id:
+              type: string
+              format: uuid
+            roomNumber:
+              type: string
+            floor:
+              type: integer
+            type:
+              $ref: '#/components/schemas/RoomType'
+            monthlyRent:
+              $ref: '#/components/schemas/Decimal'
+            hostelId:
+              type: string
+              format: uuid
+            hostel:
+              type: object
+              properties:
+                id:
+                  type: string
+                  format: uuid
+                name:
+                  type: string
+                slug:
+                  type: string
+                city:
+                  type: string
+                area:
+                  type: string
+                address:
+                  type: string
+                managerId:
+                  type: string
+                  format: uuid
+                manager:
+                  type: object
+                  properties:
+                    id:
+                      type: string
+                      format: uuid
+                    name:
+                      type: string
+                    phone:
+                      type: string
+                      nullable: true
+                    avatar:
+                      type: string
+                      nullable: true
+    CreateBookingInput:
+      type: object
+      additionalProperties: false
+      required: [seatId, moveInDate, durationMonths]
+      properties:
+        seatId:
+          type: string
+          minLength: 1
+        moveInDate:
+          type: string
+          format: date
+          description: 'ISO date (`YYYY-MM-DD`) or date-time; must be today or later'
+          example: '2027-01-10'
+        durationMonths:
+          type: integer
+          minimum: 1
+          maximum: 12
+        note:
+          type: string
+          maxLength: 1000
+          nullable: true
+    UpdateBookingInput:
+      type: object
+      additionalProperties: false
+      description: At least one of `moveInDate` or `note` must be provided.
+      properties:
+        moveInDate:
+          type: string
+          format: date
+          description: Must be today or later
+        note:
+          type: string
+          maxLength: 1000
+          nullable: true
+    RejectBookingInput:
+      type: object
+      additionalProperties: false
+      required: [reason]
+      properties:
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 500
+
+    # ---------- Payments ----------
+    Payment:
+      type: object
+      required: [id, bookingId, amount, currency, status, stripeSessionId, createdAt, updatedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        bookingId:
+          type: string
+          format: uuid
+        amount:
+          $ref: '#/components/schemas/Decimal'
+        currency:
+          type: string
+          example: usd
+        status:
+          $ref: '#/components/schemas/PaymentStatus'
+        stripeSessionId:
+          type: string
+        stripePaymentIntentId:
+          type: string
+          nullable: true
+        paidAt:
+          type: string
+          format: date-time
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    PaymentWithBooking:
+      allOf:
+        - $ref: '#/components/schemas/Payment'
+        - type: object
+          properties:
+            booking:
+              type: object
+              properties:
+                id:
+                  type: string
+                  format: uuid
+                status:
+                  $ref: '#/components/schemas/BookingStatus'
+                paymentStatus:
+                  $ref: '#/components/schemas/PaymentStatus'
+                totalAmount:
+                  $ref: '#/components/schemas/Decimal'
+                moveInDate:
+                  type: string
+                  format: date-time
+                durationMonths:
+                  type: integer
+                endDate:
+                  type: string
+                  format: date-time
+                paymentDeadline:
+                  type: string
+                  format: date-time
+                  nullable: true
+                student:
+                  type: object
+                  properties:
+                    id:
+                      type: string
+                      format: uuid
+                    name:
+                      type: string
+                    email:
+                      type: string
+                      format: email
+                    phone:
+                      type: string
+                      nullable: true
+                    university:
+                      type: string
+                      nullable: true
+                seat:
+                  type: object
+                  properties:
+                    id:
+                      type: string
+                      format: uuid
+                    label:
+                      type: string
+                    room:
+                      type: object
+                      properties:
+                        id:
+                          type: string
+                          format: uuid
+                        roomNumber:
+                          type: string
+                        hostel:
+                          type: object
+                          properties:
+                            id:
+                              type: string
+                              format: uuid
+                            name:
+                              type: string
+                            city:
+                              type: string
+                            area:
+                              type: string
+                            managerId:
+                              type: string
+                              format: uuid
+    CheckoutSessionInput:
+      type: object
+      additionalProperties: false
+      required: [bookingId]
+      properties:
+        bookingId:
+          type: string
+          minLength: 1
+    CheckoutSessionResult:
+      type: object
+      required: [url, sessionId, paymentId, bookingId, payment]
+      properties:
+        url:
+          type: string
+          format: uri
+          description: Hosted Stripe Checkout URL to redirect the student to
+        sessionId:
+          type: string
+        paymentId:
+          type: string
+          format: uuid
+        bookingId:
+          type: string
+          format: uuid
+        payment:
+          $ref: '#/components/schemas/PaymentWithBooking'
+    WebhookResult:
+      type: object
+      required: [received, type, processed]
+      properties:
+        received:
+          type: boolean
+          enum: [true]
+        type:
+          type: string
+          example: checkout.session.completed
+        processed:
+          type: boolean
+          description: '`false` for ignored events, unknown sessions or idempotent replays'
+        idempotent:
+          type: boolean
+          description: Present and `true` when the payment was already processed
+        ignored:
+          type: boolean
+          description: Present and `true` for event types that are acknowledged but not handled
+        ignoredBookingStatus:
+          $ref: '#/components/schemas/BookingStatus'
+          description: Present when a payment was recorded for a booking that is no longer APPROVED
+        reason:
+          type: string
+
+    # ---------- Stats ----------
+    BookingStatusCounts:
+      type: object
+      properties:
+        PENDING:
+          type: integer
+        APPROVED:
+          type: integer
+        PAID:
+          type: integer
+        COMPLETED:
+          type: integer
+        REJECTED:
+          type: integer
+        CANCELLED:
+          type: integer
+        EXPIRED:
+          type: integer
+    ChartPoint:
+      type: object
+      required: [month, label, earnings, bookings]
+      properties:
+        month:
+          type: string
+          example: '2026-07'
+        label:
+          type: string
+          example: Jul 2026
+        earnings:
+          type: number
+        bookings:
+          type: integer
+    RecentBooking:
+      allOf:
+        - $ref: '#/components/schemas/Booking'
+        - type: object
+          properties:
+            student:
+              type: object
+              properties:
+                id:
+                  type: string
+                  format: uuid
+                name:
+                  type: string
+                email:
+                  type: string
+                  format: email
+            seat:
+              type: object
+              properties:
+                id:
+                  type: string
+                  format: uuid
+                label:
+                  type: string
+                room:
+                  type: object
+                  properties:
+                    id:
+                      type: string
+                      format: uuid
+                    roomNumber:
+                      type: string
+                    hostel:
+                      type: object
+                      properties:
+                        id:
+                          type: string
+                          format: uuid
+                        name:
+                          type: string
+                        city:
+                          type: string
+    StudentStats:
+      type: object
+      properties:
+        activeBooking:
+          allOf:
+            - $ref: '#/components/schemas/Booking'
+            - type: object
+              nullable: true
+          description: Current PENDING, APPROVED or PAID booking, or null
+        totalBookings:
+          type: integer
+        totalApplications:
+          type: integer
+          description: All bookings except CANCELLED
+        pendingApplications:
+          type: integer
+        totalPaid:
+          type: number
+          description: Sum of SUCCEEDED payments for this student
+        bookingsByStatus:
+          $ref: '#/components/schemas/BookingStatusCounts'
+        recentBookings:
+          type: array
+          items:
+            $ref: '#/components/schemas/Booking'
+    ManagerStats:
+      type: object
+      properties:
+        myHostels:
+          type: array
+          items:
+            type: object
+            properties:
+              id:
+                type: string
+                format: uuid
+              name:
+                type: string
+              city:
+                type: string
+              area:
+                type: string
+              approvalStatus:
+                $ref: '#/components/schemas/ApprovalStatus'
+              isActive:
+                type: boolean
+              isFeatured:
+                type: boolean
+        totalHostels:
+          type: integer
+        totalRooms:
+          type: integer
+        totalSeats:
+          type: integer
+        availableSeats:
+          type: integer
+        reservedSeats:
+          type: integer
+        occupiedSeats:
+          type: integer
+        maintenanceSeats:
+          type: integer
+        pendingApplications:
+          type: integer
+        totalEarnings:
+          type: number
+        bookingsByStatus:
+          $ref: '#/components/schemas/BookingStatusCounts'
+        chart:
+          type: array
+          description: Last 6 months, oldest first
+          items:
+            $ref: '#/components/schemas/ChartPoint'
+        recentBookings:
+          type: array
+          items:
+            $ref: '#/components/schemas/RecentBooking'
+    AdminStats:
+      type: object
+      properties:
+        totalUsers:
+          type: integer
+        students:
+          type: integer
+        managers:
+          type: integer
+        admins:
+          type: integer
+        totalHostels:
+          type: integer
+        pendingHostels:
+          type: integer
+        totalRooms:
+          type: integer
+        totalSeats:
+          type: integer
+        totalBookings:
+          type: integer
+        totalPayments:
+          type: integer
+        totalRevenue:
+          type: number
+        bookingsByStatus:
+          $ref: '#/components/schemas/BookingStatusCounts'
+        chart:
+          type: array
+          description: Last 6 months, oldest first
+          items:
+            $ref: '#/components/schemas/ChartPoint'
+        recentBookings:
+          type: array
+          items:
+            $ref: '#/components/schemas/RecentBooking'
+        recentPayments:
+          type: array
+          items:
+            $ref: '#/components/schemas/PaymentWithBooking'
+
+    # ---------- Reviews ----------
+    Review:
+      type: object
+      required: [id, studentId, hostelId, rating, comment, createdAt, updatedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        studentId:
+          type: string
+          format: uuid
+        hostelId:
+          type: string
+          format: uuid
+        rating:
+          type: integer
+          minimum: 1
+          maximum: 5
+        comment:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+        student:
+          type: object
+          properties:
+            id:
+              type: string
+              format: uuid
+            name:
+              type: string
+            avatar:
+              type: string
+              nullable: true
+            university:
+              type: string
+              nullable: true
+        hostel:
+          type: object
+          properties:
+            id:
+              type: string
+              format: uuid
+            name:
+              type: string
+            slug:
+              type: string
+            city:
+              type: string
+            area:
+              type: string
+    ReviewInHostel:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        studentId:
+          type: string
+          format: uuid
+        hostelId:
+          type: string
+          format: uuid
+        rating:
+          type: integer
+          minimum: 1
+          maximum: 5
+        comment:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+        student:
+          type: object
+          properties:
+            id:
+              type: string
+              format: uuid
+            name:
+              type: string
+            avatar:
+              type: string
+              nullable: true
+    CreateReviewInput:
+      type: object
+      additionalProperties: false
+      required: [hostelId, rating, comment]
+      properties:
+        hostelId:
+          type: string
+          minLength: 1
+        rating:
+          type: integer
+          minimum: 1
+          maximum: 5
+        comment:
+          type: string
+          minLength: 3
+          maxLength: 1000
+    UpdateReviewInput:
+      type: object
+      additionalProperties: false
+      description: At least one of `rating` or `comment` must be provided.
+      properties:
+        rating:
+          type: integer
+          minimum: 1
+          maximum: 5
+        comment:
+          type: string
+          minLength: 3
+          maxLength: 1000
