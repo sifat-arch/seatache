@@ -11,3 +11,6 @@ coverage
 # Local editor files
 .vscode
 .idea
+
+.vercel
+.env*
