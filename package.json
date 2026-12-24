@@ -5,8 +5,8 @@
     "main": "index.js",
     "scripts": {
         "dev": "tsx watch src/server.ts",
-        "build": "prisma generate && tsup src/server.ts --format esm --platform node --target node22 --out-dir dist --no-splitting --clean",
-        "start": "node dist/server.js",
+        "build": "tsc",
+        "start": "tsx src/server.ts",
         "test": "vitest run",
         "test:watch": "vitest",
         "prisma:generate": "prisma generate",
@@ -59,7 +59,6 @@
         "@types/supertest": "^7.2.1",
         "prisma": "^7.9.1",
         "supertest": "^7.3.2",
-        "tsup": "^9.0.0",
         "typescript": "^7.0.2",
         "vitest": "^5.1.2"
     }
