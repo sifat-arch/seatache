@@ -2,8 +2,8 @@
 
 SeatLagbe is a hostel seat booking web app where students browse verified hostels, apply for a specific seat, hostel managers approve or reject applications for their own hostels, and seats are only confirmed after a server-verified Stripe payment.
 
-- **Live client:** `<add your Vercel URL here>`
-- **Live API:** `<add your Render/Railway URL here>/api/v1`
+- **Live client:** https://seatlagbe-frontend.vercel.app
+- **Live API:** https://seatlagbe-api.vercel.app/api/v1
 - **Backend repository / README:** [`../README.md`](../README.md) · **API contract:** [`../docs/openapi.yaml`](../docs/openapi.yaml)
 
 > This folder contains the **Next.js client** only. It talks to the Express + Prisma API in the repository root. Follow the backend README to run the API locally, or point `NEXT_PUBLIC_API_URL` at a deployed instance.
@@ -327,9 +327,9 @@ npm start          # serve the production build
 
 ### Deployment notes
 
-- **Vercel:** import this `frontend/` folder as the project root, add `NEXT_PUBLIC_API_URL` and (optionally) `NEXT_PUBLIC_GOOGLE_CLIENT_ID` in Project Settings → Environment Variables, and redeploy. `NEXT_PUBLIC_*` values are read at build time, so set them before building.
-- **Backend:** update the server's `CLIENT_URL` to the deployed client origin (no trailing slash) so CORS allows the site and Stripe returns to it.
-- **Google:** add the deployed origin (and `http://localhost:3000`) to the OAuth client's Authorized JavaScript origins.
+- **Vercel:** live site: `https://seatlagbe-frontend.vercel.app` (project `seatlagbe-frontend`, Root Directory set to `frontend` in the `seatache` repository, auto-deployed from `main`). Environment variables set for production, preview and development: `NEXT_PUBLIC_API_URL=https://seatlagbe-api.vercel.app/api/v1` and `NEXT_PUBLIC_GOOGLE_CLIENT_ID` (same client ID as the server). `NEXT_PUBLIC_*` values are read at build time, so set them before building — changing an env var requires a redeploy. To set up a fresh project, import this `frontend/` folder as the project root, add both variables in Project Settings → Environment Variables, and redeploy.
+- **Backend:** the server's production `CLIENT_URL` is set to `https://seatlagbe-frontend.vercel.app` (no trailing slash) so CORS allows the live site and Stripe returns to it. Update `CLIENT_URL` and redeploy the API if the client origin changes.
+- **Google:** add `https://seatlagbe-frontend.vercel.app` (and `http://localhost:3000` for local development) to the OAuth client's Authorized JavaScript origins for Google sign-in to work on the live site.
 
 ---
 
